@@ -17,6 +17,7 @@ from duck_farm_bot_v2 import (
     IMAGE_PATH,
 )
 from fishing_bot_v2 import FishingBot, RESOLUTION_PROFILES
+from new_server_bot import NewServerBot
 
 
 class StatusCard(QtWidgets.QFrame):
@@ -138,6 +139,52 @@ class FishingWorker(QtCore.QThread):
         self.bot.stop()
 
 
+class NewServerWorker(QtCore.QThread):
+    log = QtCore.pyqtSignal(str)
+    status = QtCore.pyqtSignal(str)
+    next_eat = QtCore.pyqtSignal(str)
+    next_trash = QtCore.pyqtSignal(str)
+    finished = QtCore.pyqtSignal()
+
+    def __init__(
+        self,
+        current_hunger: int,
+        eat_threshold: int,
+        enable_trash: bool,
+        parent: Optional[QtCore.QObject] = None,
+    ) -> None:
+        super().__init__(parent)
+        self.current_hunger = current_hunger
+        self.eat_threshold = eat_threshold
+        self.enable_trash = enable_trash
+        self.bot = NewServerBot(callback=self._handle_event)
+
+    def _handle_event(self, kind: str, payload: object) -> None:
+        if kind == "log":
+            self.log.emit(str(payload))
+        elif kind == "status":
+            self.status.emit(str(payload))
+        elif kind == "next_eat":
+            self.next_eat.emit(str(payload))
+        elif kind == "next_trash":
+            self.next_trash.emit(str(payload))
+
+    def run(self) -> None:
+        try:
+            self.bot.update_config(
+                current_hunger=self.current_hunger,
+                eat_threshold=self.eat_threshold,
+                image_path_root=IMAGE_PATH,
+                enable_trash=self.enable_trash,
+            )
+            self.bot.start()
+        finally:
+            self.finished.emit()
+
+    def request_stop(self) -> None:
+        self.bot.stop()
+
+
 class ProjectAnimalBotUI(QtWidgets.QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -146,6 +193,7 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
 
         self.duck_worker: Optional[DuckBotWorker] = None
         self.fishing_worker: Optional[FishingWorker] = None
+        self.new_server_worker: Optional[NewServerWorker] = None
         self.active_mode: Optional[str] = None
 
         self._build_ui()
@@ -172,6 +220,7 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
 
         self.tabs.addTab(self._build_duck_tab(), "🦆  Duck Farm (VIP)")
         self.tabs.addTab(self._build_fishing_tab(), "🎣  Fishing")
+        self.tabs.addTab(self._build_new_server_tab(), "🍓  Strawberry (New Server)")
 
         controls = QtWidgets.QHBoxLayout()
         controls.setSpacing(12)
@@ -330,6 +379,78 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
 
         layout.addLayout(test_buttons)
 
+        layout.addStretch(1)
+        return tab
+
+    def _build_new_server_tab(self) -> QtWidgets.QWidget:
+        """Build the 'Strawberry (New Server)' tab with auto-eat & auto-trash features."""
+        tab = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(tab)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(14)
+
+        # Configuration Card Section
+        config_label = QtWidgets.QLabel("Configuration")
+        config_label.setStyleSheet("color: #cbd7d0; font-size: 12px; font-weight: 600; letter-spacing: 0.5px;")
+        layout.addWidget(config_label)
+
+        form = QtWidgets.QGridLayout()
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(10)
+
+        self.new_server_current_hunger = QtWidgets.QSpinBox()
+        self.new_server_current_hunger.setRange(0, 100)
+        self.new_server_current_hunger.setValue(100)
+        form.addWidget(QtWidgets.QLabel("Current Hunger (%)"), 0, 0)
+        form.addWidget(self.new_server_current_hunger, 1, 0)
+
+        self.new_server_eat_threshold = QtWidgets.QSpinBox()
+        self.new_server_eat_threshold.setRange(0, 99)
+        self.new_server_eat_threshold.setValue(10)
+        form.addWidget(QtWidgets.QLabel("Eat at Threshold (%)"), 0, 1)
+        form.addWidget(self.new_server_eat_threshold, 1, 1)
+
+        self.new_server_enable_trash = QtWidgets.QCheckBox("Enable Auto-Trash Strawberry")
+        self.new_server_enable_trash.setChecked(True)
+        self.new_server_enable_trash.setStyleSheet("color: #d7efe6; font-size: 13px;")
+        form.addWidget(self.new_server_enable_trash, 2, 0, 1, 2)
+
+        layout.addLayout(form)
+
+        # Status Cards Section
+        status_label = QtWidgets.QLabel("Status Monitor")
+        status_label.setStyleSheet("color: #cbd7d0; font-size: 12px; font-weight: 600; letter-spacing: 0.5px;")
+        layout.addWidget(status_label)
+
+        cards = QtWidgets.QHBoxLayout()
+        cards.setSpacing(12)
+        self.new_server_next_meal_card = StatusCard("Next Meal in", "🍽️")
+        self.new_server_next_trash_card = StatusCard("Next Trash in", "🗑️")
+        self.new_server_status_card = StatusCard("Status", "⚙️")
+        cards.addWidget(self.new_server_next_meal_card)
+        cards.addWidget(self.new_server_next_trash_card)
+        cards.addWidget(self.new_server_status_card)
+        layout.addLayout(cards)
+
+        # Test Buttons
+        test_label = QtWidgets.QLabel("Debug Tools")
+        test_label.setStyleSheet("color: #cbd7d0; font-size: 12px; font-weight: 600; letter-spacing: 0.5px;")
+        layout.addWidget(test_label)
+
+        test_buttons = QtWidgets.QHBoxLayout()
+        test_buttons.setSpacing(8)
+
+        self.test_eat_new_server = QtWidgets.QPushButton("Test Eat")
+        self.test_eat_new_server.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.test_eat_new_server.clicked.connect(self._test_new_server_eat)
+        test_buttons.addWidget(self.test_eat_new_server)
+
+        self.test_trash_new_server = QtWidgets.QPushButton("Test Trash Cycle")
+        self.test_trash_new_server.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.test_trash_new_server.clicked.connect(self._test_new_server_trash)
+        test_buttons.addWidget(self.test_trash_new_server)
+
+        layout.addLayout(test_buttons)
         layout.addStretch(1)
         return tab
 
@@ -529,8 +650,10 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
             return
         if self.tabs.currentIndex() == 0:
             self._start_duck_bot()
-        else:
+        elif self.tabs.currentIndex() == 1:
             self._start_fishing_bot()
+        else:
+            self._start_new_server_bot()
 
     def _start_duck_bot(self) -> None:
         params = {
@@ -573,11 +696,32 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
         self.finish_button.setEnabled(False)
         self.append_log("🎣 Fishing bot launched.")
 
+    def _start_new_server_bot(self) -> None:
+        worker = NewServerWorker(
+            current_hunger=self.new_server_current_hunger.value(),
+            eat_threshold=self.new_server_eat_threshold.value(),
+            enable_trash=self.new_server_enable_trash.isChecked(),
+        )
+        worker.log.connect(self.append_log)
+        worker.status.connect(self._update_new_server_status)
+        worker.next_eat.connect(self._update_new_server_next_eat)
+        worker.next_trash.connect(self._update_new_server_next_trash)
+        worker.finished.connect(self._on_new_server_finished)
+        self.new_server_worker = worker
+        worker.start()
+        self.active_mode = "new_server"
+        self._set_running_state(True)
+        self.finish_button.setEnabled(False)
+        self.append_log("🍓 New Server bot launched.")
+
+
     def stop_bot(self) -> None:
         if self.active_mode == "duck" and self.duck_worker:
             self.duck_worker.request_stop()
         elif self.active_mode == "fishing" and self.fishing_worker:
             self.fishing_worker.request_stop()
+        elif self.active_mode == "new_server" and self.new_server_worker:
+            self.new_server_worker.request_stop()
         else:
             self.append_log("ℹ️ No active bot to stop.")
 
@@ -642,6 +786,28 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
         self._set_running_state(False)
         self.finish_button.setEnabled(False)
         self.append_log("✅ Fishing bot finished.")
+
+    # ------------------------------------------------------------------
+    # New Server signal handlers
+    # ------------------------------------------------------------------
+    def _update_new_server_status(self, text: str) -> None:
+        color = "#4ade80" if "ACTIVE" in text else ("#facc15" if "PROGRESS" in text else "#f97316")
+        self.new_server_status_card.set_value(text, color)
+
+    def _update_new_server_next_eat(self, text: str) -> None:
+        self.new_server_next_meal_card.set_value(text)
+
+    def _update_new_server_next_trash(self, text: str) -> None:
+        self.new_server_next_trash_card.set_value(text)
+
+    def _on_new_server_finished(self) -> None:
+        if self.new_server_worker:
+            self.new_server_worker.deleteLater()
+            self.new_server_worker = None
+        self.active_mode = None
+        self._set_running_state(False)
+        self.finish_button.setEnabled(False)
+        self.append_log("✅ New Server bot finished.")
 
     # ------------------------------------------------------------------
     # Shared helpers
@@ -786,6 +952,67 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
                 
         except Exception as exc:
             self.append_log(f"⚠️ Color test failed: {exc}")
+
+    # ------------------------------------------------------------------
+    # New Server test methods
+    # ------------------------------------------------------------------
+    def _test_new_server_eat(self) -> None:
+        self.append_log("🧪 Test New Server eat sequence: wait 2s...")
+        QtCore.QTimer.singleShot(2000, self._do_test_new_server_eat)
+
+    def _do_test_new_server_eat(self) -> None:
+        """Test the eat sequence for New Server mode."""
+        try:
+            import os
+            from new_server_bot import NewServerBot
+            
+            self.append_log("🍽️ Testing eat sequence...")
+            
+            # Create a test bot instance
+            bot = NewServerBot()
+            bot.update_config(
+                current_hunger=self.new_server_current_hunger.value(),
+                eat_threshold=self.new_server_eat_threshold.value(),
+                image_path_root=IMAGE_PATH,
+                enable_trash=False,
+            )
+            
+            # Test the eat function
+            if bot._eat():
+                self.append_log("✅ Eat sequence test passed!")
+            else:
+                self.append_log("⚠️ Eat sequence test failed - check images exist")
+        except Exception as exc:
+            self.append_log(f"❌ Eat test error: {exc}")
+
+    def _test_new_server_trash(self) -> None:
+        self.append_log("🧪 Test New Server trash cycle: wait 2s...")
+        QtCore.QTimer.singleShot(2000, self._do_test_new_server_trash)
+
+    def _do_test_new_server_trash(self) -> None:
+        """Test the trash strawberry sequence for New Server mode."""
+        try:
+            import os
+            from new_server_bot import NewServerBot
+            
+            self.append_log("🗑️ Testing trash strawberry sequence...")
+            
+            # Create a test bot instance
+            bot = NewServerBot()
+            bot.update_config(
+                current_hunger=100,
+                eat_threshold=10,
+                image_path_root=IMAGE_PATH,
+                enable_trash=True,
+            )
+            
+            # Test the trash function
+            if bot._trash_strawberry():
+                self.append_log("✅ Trash sequence test passed!")
+            else:
+                self.append_log("⚠️ Trash sequence test failed - check images exist")
+        except Exception as exc:
+            self.append_log(f"❌ Trash test error: {exc}")
 
 
 def main() -> None:

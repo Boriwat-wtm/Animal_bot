@@ -2,8 +2,8 @@
 
 โปรแกรมช่วยเล่นอัตโนมัติ (Bot) สำหรับเกม FiveM รวมครบจบในตัวเดียว ทั้งฟาร์มเป็ด, ตกปลา และระบบเซิร์ฟเวอร์ใหม่ มาพร้อมหน้าจอควบคุม (GUI) สีพาสเทลสวยงาม ใช้งานง่าย
 
-![UI Preview](https://via.placeholder.com/600x400?text=Project+Animal+Manager+UI)
-*(ใส่รูปหน้าจอโปรแกรมตรงนี้)*
+![UI Preview](PhotoUse/ui_preview.png)
+
 
 ---
 

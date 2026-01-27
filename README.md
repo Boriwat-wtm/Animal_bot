@@ -42,9 +42,10 @@
 🚀 วิธีใช้งาน (How to Use)
 1. รันโปรแกรม
 เปิดไฟล์ project_animal_bot_ui.py
-### Run python project_animal_bot_ui.py
-
-2. เลือกโหมดที่ต้องการ
+```bash
+Run python project_animal_bot_ui.py
+```
+3. เลือกโหมดที่ต้องการ
 Tab 1: Duck Farm
 
 ตั้งค่าจำนวนเป็ดในรถปัจจุบัน (Current) และจำนวนสูงสุด (Max)

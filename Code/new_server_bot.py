@@ -37,6 +37,7 @@ class NewServerBot:
         self.current_hunger = 100
         self.eat_threshold = 10
         self.image_path_root = ""
+        self.fixed_strawberry_pos: Optional[tuple[int, int]] = None
         self.next_eat_timestamp = time.time()
         self.next_trash_timestamp = time.time()
         self.stop_event = threading.Event()
@@ -61,12 +62,14 @@ class NewServerBot:
         eat_threshold: int,
         image_path_root: str,
         enable_trash: bool = True,
+        strawberry_fixed_pos: Optional[tuple[int, int]] = None,
     ) -> None:
         """Configure the bot parameters."""
         self.current_hunger = max(0, min(100, current_hunger))
         self.eat_threshold = max(0, min(99, eat_threshold))
         self.image_path_root = image_path_root
         self.enable_trash = enable_trash
+        self.fixed_strawberry_pos = strawberry_fixed_pos
         
         # Setup image paths
         self.image_paths = {
@@ -170,20 +173,11 @@ class NewServerBot:
             if not food_pos:
                 self._emit("log", f"  ❌ Image Sc_Food.png not found, skipping step")
                 return False
-            
-            self._emit("log", f"  🎯 Found food at {food_pos}, right-clicking...")
+            self._emit("log", f"  🎯 Found food at {food_pos}, right-clicking once then left-clicking...")
+            # Right-click the food once, then left-click the same position (no Sc_Use lookup)
             pyautogui.click(food_pos, button="right")
-            time.sleep(0.5)
-            
-            # Step 2: Find and left-click confirm
-            self._emit("log", "  📍 Finding confirm button...")
-            confirm_pos = self._find_image(self.image_paths["confirm"])
-            if not confirm_pos:
-                self._emit("log", f"  ❌ Image Sc_Confirm.png not found, skipping step")
-                return False
-            
-            self._emit("log", f"  🎯 Found confirm at {confirm_pos}, clicking...")
-            pyautogui.click(confirm_pos, button="left")
+            time.sleep(0.1)
+            pyautogui.click(food_pos, button="left")
             time.sleep(0.3)
             
             return True
@@ -213,13 +207,17 @@ class NewServerBot:
         """
         try:
             # Step 1: Find and right-click strawberry
-            self._emit("log", "  📍 Finding strawberry image...")
-            strawberry_pos = self._find_image(self.image_paths["strawberry"])
-            if not strawberry_pos:
-                self._emit("log", f"  ❌ Image Sc_Strawberry.png not found, skipping step")
-                return False
-            
-            self._emit("log", f"  🎯 Found strawberry at {strawberry_pos}, right-clicking...")
+            # Either use fixed strawberry position (if provided) or search by image
+            if self.fixed_strawberry_pos is not None:
+                strawberry_pos = self.fixed_strawberry_pos
+                self._emit("log", f"  🎯 Using fixed strawberry position {strawberry_pos}, right-clicking...")
+            else:
+                self._emit("log", "  📍 Finding strawberry image...")
+                strawberry_pos = self._find_image(self.image_paths["strawberry"])
+                if not strawberry_pos:
+                    self._emit("log", f"  ❌ Image Sc_Strawberry.png not found, skipping step")
+                    return False
+                self._emit("log", f"  🎯 Found strawberry at {strawberry_pos}, right-clicking...")
             pyautogui.click(strawberry_pos, button="right")
             time.sleep(0.5)
             

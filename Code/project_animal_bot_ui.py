@@ -151,13 +151,20 @@ class NewServerWorker(QtCore.QThread):
         current_hunger: int,
         eat_threshold: int,
         enable_trash: bool,
+        strawberry_source: str = "Find by Image",
+        fixed_coords: Optional[tuple[int, int]] = None,
         parent: Optional[QtCore.QObject] = None,
     ) -> None:
         super().__init__(parent)
         self.current_hunger = current_hunger
         self.eat_threshold = eat_threshold
         self.enable_trash = enable_trash
+        self.strawberry_source: str = strawberry_source
+        self.fixed_coords: Optional[tuple[int, int]] = fixed_coords
         self.bot = NewServerBot(callback=self._handle_event)
+        # Configure bot with initial values; fixed pos may be set later
+        self.bot.update_config(self.current_hunger, self.eat_threshold, "", self.enable_trash)
+        
 
     def _handle_event(self, kind: str, payload: object) -> None:
         if kind == "log":
@@ -171,11 +178,19 @@ class NewServerWorker(QtCore.QThread):
 
     def run(self) -> None:
         try:
+            # Determine fixed coords (if the worker was configured to use fixed position)
+            if hasattr(self, 'strawberry_source') and self.strawberry_source.startswith('Fixed'):
+                fixed = getattr(self, 'fixed_coords', None) or (800, 292)
+            else:
+                fixed = None
+
+            # Configure bot (pass IMAGE_PATH and optional fixed strawberry pos)
             self.bot.update_config(
                 current_hunger=self.current_hunger,
                 eat_threshold=self.eat_threshold,
                 image_path_root=IMAGE_PATH,
                 enable_trash=self.enable_trash,
+                strawberry_fixed_pos=fixed,
             )
             self.bot.start()
         finally:
@@ -414,6 +429,12 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
         self.new_server_enable_trash.setChecked(True)
         self.new_server_enable_trash.setStyleSheet("color: #d7efe6; font-size: 13px;")
         form.addWidget(self.new_server_enable_trash, 2, 0, 1, 2)
+
+        # Strawberry source selection: image search or fixed coordinates
+        form.addWidget(QtWidgets.QLabel("Strawberry Source"), 3, 0)
+        self.new_server_strawberry_source = QtWidgets.QComboBox()
+        self.new_server_strawberry_source.addItems(["Find by Image", "Fixed Position (800,292)"])
+        form.addWidget(self.new_server_strawberry_source, 3, 1)
 
         layout.addLayout(form)
 
@@ -697,10 +718,16 @@ class ProjectAnimalBotUI(QtWidgets.QMainWindow):
         self.append_log("🎣 Fishing bot launched.")
 
     def _start_new_server_bot(self) -> None:
+        # Determine strawberry source and fixed coords
+        source = self.new_server_strawberry_source.currentText() if hasattr(self, 'new_server_strawberry_source') else "Find by Image"
+        fixed = (800, 292) if source.startswith("Fixed") else None
+
         worker = NewServerWorker(
             current_hunger=self.new_server_current_hunger.value(),
             eat_threshold=self.new_server_eat_threshold.value(),
             enable_trash=self.new_server_enable_trash.isChecked(),
+            strawberry_source=source,
+            fixed_coords=fixed,
         )
         worker.log.connect(self.append_log)
         worker.status.connect(self._update_new_server_status)
